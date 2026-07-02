@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Induksiya Laboratoriyasi</title>
+<style>
+  :root{
+    --wood:#3a2518; --wood-2:#4d3320;
+    --amber:#ffb84d; --brass:#c98f3d; --cream:#fff3dc;
+    --teal:#2e7d74; --red:#c0392b; --ink:#241408;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    background:#241408;
+    font-family: ui-rounded, "Segoe UI", system-ui, -apple-system, sans-serif;
+    color:var(--cream); overflow:hidden;
+    display:flex; align-items:center; justify-content:center;
+  }
+  /* ---------- Sahna konteyner (16:9 letterbox) ---------- */
+  #stage{position:relative; width:min(100vw, calc(100vh * 16 / 9)); aspect-ratio:16/9;}
+  canvas#game{width:100%; height:100%; display:block; background:#1c0f06; border-radius:6px;}
+
+  /* ---------- HUD ---------- */
+  #hud{position:absolute; top:10px; left:12px; right:12px; display:flex; justify-content:space-between; align-items:center; pointer-events:none;}
+  #hud .title{font-weight:800; letter-spacing:.04em; font-size:clamp(12px,1.8vw,18px); color:var(--amber); text-shadow:0 2px 6px rgba(0,0,0,.6);}
+  #bulbs{display:flex; gap:8px;}
+  .bulb{width:clamp(20px,3vw,30px); height:auto; filter:grayscale(1) brightness(.55); transition:filter .5s;}
+  .bulb.lit{filter:none; }
+  .bulb.lit svg .glass{fill:#ffdd88;}
+  .bulb.lit{animation:glowpop .6s ease;}
+  @keyframes glowpop{0%{transform:scale(1)}40%{transform:scale(1.4)}100%{transform:scale(1)}}
+
+  /* ---------- Suhbat puffagi ---------- */
+  #bubble{
+    position:absolute; max-width:34%; background:var(--cream); color:var(--ink);
+    padding:10px 14px; border-radius:14px; border-bottom-left-radius:2px;
+    font-size:clamp(11px,1.6vw,15px); line-height:1.35; font-weight:600;
+    box-shadow:0 6px 16px rgba(0,0,0,.45); opacity:0; transition:opacity .3s;
+    pointer-events:none; transform:translate(-10%,-100%);
+  }
+  #prompt{
+    position:absolute; background:rgba(36,20,8,.85); border:2px solid var(--brass);
+    color:var(--amber); font-weight:800; font-size:clamp(11px,1.5vw,14px);
+    padding:6px 12px; border-radius:999px; opacity:0; transition:opacity .2s;
+    pointer-events:none; transform:translate(-50%,-100%); white-space:nowrap;
+  }
+
+  /* ---------- Sensor tugmalar ---------- */
+  #touch{position:absolute; bottom:10px; left:0; right:0; display:none; justify-content:space-between; padding:0 14px; pointer-events:none;}
+  @media (pointer:coarse){ #touch{display:flex;} }
+  .tgroup{display:flex; gap:10px; pointer-events:auto;}
+  .tbtn{
+    width:clamp(48px,9vw,64px); height:clamp(48px,9vw,64px); border-radius:16px;
+    background:rgba(36,20,8,.7); border:2px solid var(--brass); color:var(--cream);
+    font-size:clamp(18px,4vw,26px); font-weight:800; user-select:none;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .tbtn:active{background:var(--brass); color:var(--ink);}
+  .tbtn.act{border-color:var(--amber); color:var(--amber);}
+
+  /* ---------- Umumiy qoplama panellari ---------- */
+  .overlay{
+    position:absolute; inset:0; background:rgba(20,10,4,.78); backdrop-filter:blur(3px);
+    display:flex; align-items:center; justify-content:center; z-index:20;
+  }
+  .card{
+    width:min(92%, 720px); max-height:92%; overflow:auto;
+    background:linear-gradient(180deg, #4d3320, #3a2518);
+    border:3px solid var(--brass); border-radius:18px; padding:clamp(14px,3vw,26px);
+    box-shadow:0 20px 60px rgba(0,0,0,.6);
+  }
+  .card h2{color:var(--amber); font-size:clamp(17px,3vw,24px); margin-bottom:6px; letter-spacing:.02em;}
+  .card p{font-size:clamp(12px,1.9vw,15px); line-height:1.5; margin:6px 0; color:var(--cream);}
+  .card p.hint{color:#e8cf9f;}
+  .btn{
+    display:inline-block; margin-top:12px; padding:10px 20px; border-radius:12px;
+    background:var(--amber); color:var(--ink); border:none; font-weight:800;
+    font-size:clamp(13px,2vw,16px); cursor:pointer; font-family:inherit;
+  }
+  .btn:focus-visible, .tbtn:focus-visible{outline:3px solid var(--teal); outline-offset:2px;}
+  .btn.ghost{background:transparent; color:var(--amber); border:2px solid var(--brass);}
+  .btn:disabled{opacity:.45; cursor:not-allowed;}
+  .btn.ok{background:var(--teal); color:var(--cream);}
+  .minicv{width:100%; border-radius:12px; background:#241408; border:2px solid #6b4a2a; touch-action:none; display:block;}
+  .rowbtns{display:flex; gap:10px; flex-wrap:wrap;}
+  .meter{height:14px; border-radius:999px; background:#241408; border:2px solid #6b4a2a; overflow:hidden; margin:8px 0;}
+  .meter > i{display:block; height:100%; width:0%; background:linear-gradient(90deg, var(--brass), var(--amber)); transition:width .12s linear;}
+  .quiz .btn{margin-right:8px;}
+  .good{color:#7be0b0; font-weight:800;}
+  .bad{color:#ff9c8a; font-weight:800;}
+  .slider{width:100%; accent-color:var(--amber); margin:4px 0 10px;}
+  label{font-weight:700; font-size:clamp(12px,1.8vw,14px); color:#e8cf9f;}
+  .bigval{font-size:clamp(18px,3.4vw,26px); font-weight:900; color:var(--amber);}
+  video{width:100%; border-radius:12px; border:2px solid var(--brass); background:#000;}
+  .center{text-align:center;}
+  .endimg{height:clamp(110px,22vh,180px); display:block; margin:0 auto 8px;}
+  @media (prefers-reduced-motion: reduce){
+    .bulb.lit{animation:none} #bubble{transition:none}
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" width="1280" height="720"></canvas>
+
+  <div id="hud">
+    <div class="title">⚡ INDUKSIYA LABORATORIYASI</div>
+    <div id="bulbs"></div>
+  </div>
+
+  <div id="bubble"></div>
+  <div id="prompt">⚡ Tajriba — E</div>
+
+  <div id="touch">
+    <div class="tgroup">
+      <button class="tbtn" id="tLeft" aria-label="Chapga">◀</button>
+      <button class="tbtn" id="tRight" aria-label="O'ngga">▶</button>
+    </div>
+    <div class="tgroup">
+      <button class="tbtn" id="tUp" aria-label="Yuqoriga">⬆</button>
+      <button class="tbtn" id="tDown" aria-label="Pastga">⬇</button>
+      <button class="tbtn act" id="tAct" aria-label="Tajriba">⚡</button>
+    </div>
+  </div>
+
+  <!-- Kirish ekrani -->
+  <div class="overlay" id="intro">
+    <div class="card center">
+      <h2>⚡ Induksiya Laboratoriyasi</h2>
+      <p>Professor Bobo bilan birga elektromagnit induksiya sirlarini oching!
+      Laboratoriya bo'ylab yuring, 4 ta tajribani bajaring va barcha lampochkalarni yoqing.</p>
+      <video id="introVid" controls playsinline preload="metadata"
+        src="https://d8j0ntlcm91z4.cloudfront.net/user_3F1T1UQF9X9Pep4IDfVTFO0rMSc/hf_20260702_014800_e0abd7ec-2568-4066-9145-63b08e13fbb2.mp4"></video>
+      <p class="hint">Boshqarish: ◀ ▶ — yurish · ⬆ ⬇ — zinada qavat almashtirish · E yoki ⚡ — tajriba</p>
+      <button class="btn" id="startBtn">O'yinni boshlash</button>
+    </div>
+  </div>
+
+  <!-- Tajriba paneli (dinamik to'ldiriladi) -->
+  <div class="overlay" id="panel" style="display:none">
+    <div class="card" id="panelCard"></div>
+  </div>
+
+  <!-- Yakuniy ekran -->
+  <div class="overlay" id="end" style="display:none">
+    <div class="card center">
+      <img class="endimg" alt="Professor Bobo"
+        src="https://d8j0ntlcm91z4.cloudfront.net/user_3F1T1UQF9X9Pep4IDfVTFO0rMSc/hf_20260702_015146_727541bf-e3b6-4a60-ae70-16d25c74e6fc.png">
+      <h2>🎉 Tabriklayman, yosh olim!</h2>
+      <p>Sen barcha 4 ta tajribani bajarding va laboratoriyadagi hamma lampochkani yoqding!</p>
+      <p class="hint"><b>Esda tut — Faradey qonuni:</b> g'altak ichidagi magnit maydon qancha <b>TEZ</b> o'zgarsa,
+      hosil bo'lgan tok shuncha <b>KUCHLI</b> bo'ladi. Magnit qimirlamasa — tok umuman bo'lmaydi!</p>
+      <p class="hint">Induksiya atrofimizda: elektr stansiyalari, transformatorlar, induksion plitalar,
+      simsiz zaryadka va aeroportdagi metall detektorlar — hammasi shu qonun asosida ishlaydi.</p>
+      <button class="btn" id="againBtn">Qaytadan o'ynash</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* =====================================================================
+   SOZLAMALAR — fon rasmiga moslash uchun shu yerdagi qiymatlarni o'zgartiring
+   (barcha koordinatalar 0..1 oralig'ida, canvas o'lchamiga nisbatan)
+===================================================================== */
+const CFG = {
+  bgURL:  "https://d8j0ntlcm91z4.cloudfront.net/user_3F1T1UQF9X9Pep4IDfVTFO0rMSc/hf_20260702_020210_83eb229e-5a77-484c-b128-ea64d2bb3db8.png",
+  heroURL:"https://d8j0ntlcm91z4.cloudfront.net/user_3F1T1UQF9X9Pep4IDfVTFO0rMSc/hf_20260702_015146_727541bf-e3b6-4a60-ae70-16d25c74e6fc.png",
+  floorY: [0.905, 0.535],       // [pastki qavat, yuqori qavat] oyoq chizig'i (y)
+  stairX: [0.845, 0.985],       // zina zonasi (x oralig'i)
+  walkX:  [0.035, 0.975],       // yurish chegaralari
+  heroH:  0.235,                // professor bo'yi (ekran balandligiga nisbatan)
+  speed:  0.28,                 // yurish tezligi (ekran eni / soniya)
+  rooms: [
+    {id:"faradey",  floor:0, x0:0.03, x1:0.43, sx:0.22, name:"Faradey xonasi",
+     hello:"Salom, yosh olim! Mana bu mis g'altak va magnit — induksiya sehri shu yerda boshlanadi!"},
+    {id:"generator",floor:0, x0:0.45, x1:0.83, sx:0.64, name:"Generator xonasi",
+     hello:"Bu qo'l generatori! Velosiped dinamosi ham, katta GES ham xuddi shunday ishlaydi."},
+    {id:"trafo",    floor:1, x0:0.03, x1:0.43, sx:0.22, name:"Transformator xonasi",
+     hello:"Transformator kuchlanishni o'zgartiradi — usiz elektr uylarimizga yetib kelmasdi!"},
+    {id:"oshxona",  floor:1, x0:0.45, x1:0.83, sx:0.64, name:"Oshxona",
+     hello:"Induksion plita — uyingdagi eng yaqin induksiya tajribasi! Qani, sinab ko'ramiz."}
+  ]
+};
+
+/* ---------------- Asosiy holat ---------------- */
+const cv = document.getElementById("game"), cx = cv.getContext("2d");
+const W = cv.width, H = cv.height;
+const S = { mode:"intro", x:0.09, floor:0, y:CFG.floorY[0], vx:0, face:1,
+            t:0, climbing:null, nearRoom:null, said:{}, done:{}, bob:0 };
+const keys = {};
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------------- Rasmlarni yuklash (zaxira bilan) ---------------- */
+function loadImg(src){ return new Promise(res=>{ const i=new Image();
+  i.crossOrigin="anonymous"; i.onload=()=>res(i); i.onerror=()=>res(null); i.src=src; }); }
+let BG=null, HERO=null;
+Promise.all([loadImg(CFG.bgURL), loadImg(CFG.heroURL)]).then(([b,h])=>{ BG=b; HERO=h; });
+
+/* ---------------- HUD lampochkalari ---------------- */
+const bulbSVG = `<svg viewBox="0 0 24 32" xmlns="http://www.w3.org/2000/svg">
+ <path class="glass" fill="#8a7a5c" d="M12 1a9 9 0 0 0-5 16.5c.9.7 1.5 1.7 1.7 2.8h6.6c.2-1.1.8-2.1 1.7-2.8A9 9 0 0 0 12 1z"/>
+ <rect x="8.4" y="21.5" width="7.2" height="2.2" rx="1" fill="#c98f3d"/>
+ <rect x="9" y="24.6" width="6" height="2" rx="1" fill="#c98f3d"/>
+ <rect x="9.8" y="27.4" width="4.4" height="2.6" rx="1.3" fill="#a06f2c"/></svg>`;
+const bulbsBox = document.getElementById("bulbs");
+CFG.rooms.forEach(r=>{ const d=document.createElement("div");
+  d.className="bulb"; d.id="bulb-"+r.id; d.innerHTML=bulbSVG; bulbsBox.appendChild(d); });
+function lightBulb(id){ document.getElementById("bulb-"+id).classList.add("lit"); }
+
+/* ---------------- Klaviatura ---------------- */
+addEventListener("keydown", e=>{
+  keys[e.code]=true;
+  if(S.mode==="play" && (e.code==="KeyE"||e.code==="Space"||e.code==="Enter")) tryInteract();
+});
+addEventListener("keyup", e=> keys[e.code]=false);
+
+/* ---------------- Sensor tugmalar ---------------- */
+function bindHold(id, code){ const b=document.getElementById(id);
+  const on=e=>{e.preventDefault(); keys[code]=true;}, off=e=>{e.preventDefault(); keys[code]=false;};
+  b.addEventListener("pointerdown",on); b.addEventListener("pointerup",off);
+  b.addEventListener("pointerleave",off); b.addEventListener("pointercancel",off); }
+bindHold("tLeft","ArrowLeft"); bindHold("tRight","ArrowRight");
+bindHold("tUp","ArrowUp"); bindHold("tDown","ArrowDown");
+document.getElementById("tAct").addEventListener("pointerdown", e=>{e.preventDefault(); if(S.mode==="play") tryInteract();});
+
+/* ---------------- Suhbat puffagi ---------------- */
+const bubble = document.getElementById("bubble");
+let bubbleTimer=null;
+function say(text, ms=4200){
+  bubble.textContent=text; bubble.style.opacity=1;
+  clearTimeout(bubbleTimer); bubbleTimer=setTimeout(()=>bubble.style.opacity=0, ms);
+}
+
+/* ---------------- Yordamchi ---------------- */
+const lerp=(a,b,t)=>a+(b-a)*t;
+const stageEl=document.getElementById("stage");
+function toScreen(nx, ny){ // canvas nisbiy → stage piksellari
+  const r = stageEl.getBoundingClientRect();
+  return { x: nx * r.width, y: ny * r.height };
+}
+
+/* ---------------- Asosiy tsikl ---------------- */
+let last=performance.now();
+function loop(now){
+  const dt=Math.min(0.05,(now-last)/1000); last=now; S.t+=dt;
+  if(S.mode==="play") update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+function update(dt){
+  // Zinada qavat almashtirish
+  if(S.climbing){
+    S.climbing.p += dt/0.7;
+    S.y = lerp(S.climbing.from, S.climbing.to, Math.min(1,S.climbing.p));
+    if(S.climbing.p>=1){ S.floor=S.climbing.floor; S.climbing=null; }
+    return;
+  }
+  const inStairs = S.x>=CFG.stairX[0] && S.x<=CFG.stairX[1];
+  if(inStairs){
+    if(keys["ArrowUp"] && S.floor===0)  S.climbing={from:S.y,to:CFG.floorY[1],p:0,floor:1};
+    if(keys["ArrowDown"] && S.floor===1)S.climbing={from:S.y,to:CFG.floorY[0],p:0,floor:0};
+  }
+  // Yurish
+  let dir=0;
+  if(keys["ArrowLeft"]||keys["KeyA"]) dir-=1;
+  if(keys["ArrowRight"]||keys["KeyD"]) dir+=1;
+  S.vx = dir*CFG.speed;
+  if(dir!==0){ S.face=dir; S.bob+= dt*10; } 
+  S.x = Math.max(CFG.walkX[0], Math.min(CFG.walkX[1], S.x + S.vx*dt));
+
+  // Qaysi xonadamiz?
+  S.nearRoom=null;
+  for(const r of CFG.rooms){
+    if(r.floor===S.floor && S.x>=r.x0 && S.x<=r.x1){
+      if(!S.said[r.id]){ S.said[r.id]=true; say(r.hello); }
+      if(Math.abs(S.x - r.sx) < 0.055) S.nearRoom=r;
+    }
+  }
+  // Interaktiv taklif va puffak joylashuvi
+  const p=document.getElementById("prompt");
+  if(S.nearRoom && !S.done[S.nearRoom.id]){
+    const pos=toScreen(S.x, S.y - CFG.heroH - 0.02);
+    p.style.left=pos.x+"px"; p.style.top=pos.y+"px"; p.style.opacity=1;
+  } else p.style.opacity=0;
+  const bp=toScreen(Math.min(S.x+0.02,0.72), S.y - CFG.heroH - 0.01);
+  bubble.style.left=bp.x+"px"; bubble.style.top=bp.y+"px";
+}
+
+function tryInteract(){
+  if(S.nearRoom && !S.done[S.nearRoom.id]) openPanel(S.nearRoom);
+  else if(S.nearRoom) say("Bu tajribani allaqachon bajarding! Boshqa xonaga o'tamiz.");
+}
+
+/* ---------------- Chizish ---------------- */
+function draw(){
+  cx.clearRect(0,0,W,H);
+  if(BG) cx.drawImage(BG,0,0,W,H);
+  else { // zaxira fon
+    cx.fillStyle="#3a2518"; cx.fillRect(0,0,W,H);
+    cx.fillStyle="#4d3320"; cx.fillRect(0,H*0.55,W,4); cx.fillRect(0,H*0.92,W,4);
+    cx.fillStyle="#c98f3d"; cx.font="bold 26px sans-serif"; cx.textAlign="center";
+    cx.fillText("Fon yuklanmadi — internetni tekshiring", W/2, H/2);
+  }
+  // Professor
+  const h=H*CFG.heroH, y=S.y*H, x=S.x*W;
+  const bobY = (!reduceMotion && Math.abs(S.vx)>0) ? Math.sin(S.bob)*4 : Math.sin(S.t*2)*1.5;
+  if(HERO){
+    const w=h*(HERO.width/HERO.height);
+    cx.save(); cx.translate(x, y+bobY); cx.scale(S.face,1);
+    cx.drawImage(HERO, -w/2, -h, w, h); cx.restore();
+  } else {
+    cx.save(); cx.translate(x,y+bobY);
+    cx.fillStyle="#fff3dc"; cx.beginPath(); cx.arc(0,-h*0.75,h*0.22,0,7); cx.fill();
+    cx.fillStyle="#fff"; cx.fillRect(-h*0.16,-h*0.55,h*0.32,h*0.5);
+    cx.restore();
+  }
+}
+
+/* =====================================================================
+   TAJRIBA PANELLARI
+===================================================================== */
+const panel=document.getElementById("panel"), card=document.getElementById("panelCard");
+let panelRAF=null;
+function openPanel(room){
+  S.mode="panel"; panel.style.display="flex"; card.innerHTML="";
+  ({faradey:pFaradey, generator:pGenerator, trafo:pTrafo, oshxona:pOshxona})[room.id](room);
+}
+function closePanel(room, success){
+  cancelAnimationFrame(panelRAF); panel.style.display="none"; S.mode="play";
+  if(success){
+    S.done[room.id]=true; lightBulb(room.id);
+    say("Barakalla! Yana bitta lampochka yondi! 💡");
+    if(CFG.rooms.every(r=>S.done[r.id]))
+      setTimeout(()=>{ S.mode="end"; document.getElementById("end").style.display="flex"; }, 900);
+  }
+}
+function panelShell(title, bodyHTML){
+  card.innerHTML = `<h2>${title}</h2>${bodyHTML}`;
+}
+
+/* ---------- 1. FARADEY: magnitni surish ---------- */
+function pFaradey(room){
+  panelShell("🧲 Faradey tajribasi",
+   `<p>Magnitni <b>ushlab</b>, g'altak ichiga <b>tez</b> kiritib-chiqar.
+    Qancha tez harakat qilsang, lampochka shuncha yorqin yonadi!</p>
+    <canvas class="minicv" id="fcv" width="640" height="300"></canvas>
+    <p class="hint">Vazifa: lampochkani jami <b>3 soniya</b> yorqin yoqib tur.</p>
+    <div class="meter"><i id="fbar"></i></div>
+    <div class="rowbtns">
+      <button class="btn ok" id="fdone" disabled>Tajribani yakunlash</button>
+      <button class="btn ghost" id="fexit">Chiqish</button>
+    </div>`);
+  const c=document.getElementById("fcv"), g=c.getContext("2d");
+  const bar=document.getElementById("fbar"), doneBtn=document.getElementById("fdone");
+  let mx=120, lastMx=120, vel=0, emf=0, needle=0, glow=0, held=false, progress=0, doneFlag=false;
+  const coilX=380;
+
+  function pointerX(e){ const r=c.getBoundingClientRect(); return (e.clientX-r.left)*(c.width/r.width); }
+  c.addEventListener("pointerdown", e=>{ if(Math.abs(pointerX(e)-mx)<80) {held=true; c.setPointerCapture(e.pointerId);} });
+  c.addEventListener("pointermove", e=>{ if(held) mx=Math.max(60,Math.min(560,pointerX(e))); });
+  const drop=()=>held=false;
+  c.addEventListener("pointerup",drop); c.addEventListener("pointercancel",drop);
+
+  function step(){
+    // Fizika: EYUK ~ -dΦ/dt ; Φ magnit g'altakka yaqinligiga bog'liq
+    vel = (mx-lastMx); lastMx=mx;
+    const flux = Math.exp(-Math.pow((mx-coilX)/90,2));      // 0..1
+    emf = emf*0.75 + (-(vel)*flux)*0.25;                    // silliqlash
+    needle += ((Math.max(-1,Math.min(1, emf/14))*60) - needle)*0.2;
+    glow = Math.max(glow*0.9, Math.min(1, Math.abs(emf)/14));
+    if(glow>0.7 && !doneFlag){ progress=Math.min(3, progress+1/60);
+      bar.style.width=(progress/3*100)+"%";
+      if(progress>=3){ doneFlag=true; doneBtn.disabled=false; } }
+
+    // --- chizish ---
+    g.clearRect(0,0,640,300);
+    g.fillStyle="#241408"; g.fillRect(0,0,640,300);
+    g.strokeStyle="#6b4a2a"; g.strokeRect(1,1,638,298);
+    // sim: g'altak → lampochka
+    g.strokeStyle="#c98f3d"; g.lineWidth=3;
+    g.beginPath(); g.moveTo(430,150); g.lineTo(560,150); g.lineTo(560,80); g.stroke();
+    // g'altak (orqa qismi)
+    g.lineWidth=6; g.strokeStyle="#b5722f";
+    for(let i=0;i<6;i++){ g.beginPath(); g.ellipse(coilX- -0+ (i*10)-25,150,16,52,0,Math.PI*0.5,Math.PI*1.5); g.stroke(); }
+    // magnit
+    const my=150;
+    g.fillStyle="#c0392b"; g.fillRect(mx-70,my-18,70,36);
+    g.fillStyle="#4a76c9"; g.fillRect(mx,my-18,70,36);
+    g.fillStyle="#fff"; g.font="bold 20px sans-serif"; g.textAlign="center";
+    g.fillText("N",mx-35,my+7); g.fillText("S",mx+35,my+7);
+    // g'altak (old qismi)
+    g.lineWidth=6; g.strokeStyle="#e0913c";
+    for(let i=0;i<6;i++){ g.beginPath(); g.ellipse(coilX+(i*10)-25,150,16,52,0,Math.PI*1.5,Math.PI*0.5); g.stroke(); }
+    // galvanometr
+    g.fillStyle="#fff3dc"; g.beginPath(); g.arc(180,255,34,Math.PI,0); g.fill();
+    g.strokeStyle="#241408"; g.lineWidth=3;
+    g.beginPath(); g.moveTo(180,255);
+    g.lineTo(180+Math.sin(needle*Math.PI/180)*30, 255-Math.cos(needle*Math.PI/180)*30); g.stroke();
+    g.fillStyle="#e8cf9f"; g.font="12px sans-serif"; g.fillText("Galvanometr",180,282);
+    // lampochka
+    const r0=18+glow*10;
+    const grad=g.createRadialGradient(560,60,4,560,60,r0*2.2);
+    grad.addColorStop(0,`rgba(255,230,150,${0.25+glow*0.75})`);
+    grad.addColorStop(1,"rgba(255,230,150,0)");
+    g.fillStyle=grad; g.beginPath(); g.arc(560,60,r0*2.2,0,7); g.fill();
+    g.fillStyle=`rgb(${140+glow*115},${120+glow*110},${90+glow*60})`;
+    g.beginPath(); g.arc(560,60,r0,0,7); g.fill();
+    g.fillStyle="#e8cf9f"; g.fillText(glow>0.7?"Yorqin!":"Lampochka",560,110);
+    // maslahat
+    if(Math.abs(vel)<0.5 && !doneFlag){ g.fillStyle="#ff9c8a";
+      g.fillText("Magnit qimirlamasa — tok yo'q!",320,26); }
+
+    panelRAF=requestAnimationFrame(step);
+  }
+  step();
+  doneBtn.onclick=()=>{ say("Ko'rdingmi? Harakat TEZLIGI muhim — bu Faradey qonuni!");
+                        closePanel(room,true); };
+  document.getElementById("fexit").onclick=()=>closePanel(room,false);
+}
+
+/* ---------- 2. GENERATOR: tez aylantirish ---------- */
+function pGenerator(room){
+  panelShell("🔄 Qo'l generatori",
+   `<p>Generatorda magnit g'altak yonida <b>aylanadi</b> — bu ham induksiya!
+    Tugmani tez-tez bosib (yoki SPACE), dastani ayllantir.</p>
+    <canvas class="minicv" id="gcv" width="640" height="240"></canvas>
+    <p class="hint">Vazifa: chiroqni <b>2 soniya</b> to'liq yorqinlikda yoqib tur.</p>
+    <div class="meter"><i id="gbar"></i></div>
+    <div class="rowbtns">
+      <button class="btn" id="crank">🔄 AYLANTIR!</button>
+      <button class="btn ok" id="gdone" disabled>Tajribani yakunlash</button>
+      <button class="btn ghost" id="gexit">Chiqish</button>
+    </div>`);
+  const c=document.getElementById("gcv"), g=c.getContext("2d");
+  let rpm=0, ang=0, progress=0, doneFlag=false;
+  const bar=document.getElementById("gbar"), doneBtn=document.getElementById("gdone");
+  const kick=()=>{ rpm=Math.min(10, rpm+1.6); };
+  document.getElementById("crank").addEventListener("pointerdown",e=>{e.preventDefault();kick();});
+  const keyKick=e=>{ if(e.code==="Space"){e.preventDefault();kick();} };
+  addEventListener("keydown",keyKick);
+
+  function step(){
+    rpm*=0.985; ang+=rpm*0.06;
+    const glow=Math.min(1,rpm/7);
+    if(glow>0.85 && !doneFlag){ progress=Math.min(2,progress+1/60);
+      bar.style.width=(progress/2*100)+"%";
+      if(progress>=2){doneFlag=true; doneBtn.disabled=false;} }
+    g.clearRect(0,0,640,240); g.fillStyle="#241408"; g.fillRect(0,0,640,240);
+    // korpus + g'altak
+    g.fillStyle="#4d3320"; g.fillRect(180,70,140,110);
+    g.strokeStyle="#e0913c"; g.lineWidth=5;
+    for(let i=0;i<5;i++){ g.beginPath(); g.ellipse(250,125,12,42,0,0,7); g.stroke(); g.translate(8,0);} g.setTransform(1,0,0,1,0,0);
+    // aylanuvchi magnit (rotor)
+    g.save(); g.translate(250,125); g.rotate(ang);
+    g.fillStyle="#c0392b"; g.fillRect(-8,-38,16,38);
+    g.fillStyle="#4a76c9"; g.fillRect(-8,0,16,38); g.restore();
+    // dasta
+    g.save(); g.translate(360,125); g.rotate(ang);
+    g.strokeStyle="#c98f3d"; g.lineWidth=8; g.beginPath(); g.moveTo(0,0); g.lineTo(46,0); g.stroke();
+    g.fillStyle="#fff3dc"; g.beginPath(); g.arc(46,0,10,0,7); g.fill(); g.restore();
+    // sim + chiroq
+    g.strokeStyle="#c98f3d"; g.lineWidth=3;
+    g.beginPath(); g.moveTo(320,90); g.lineTo(520,90); g.lineTo(520,110); g.stroke();
+    const r0=16+glow*10;
+    const grad=g.createRadialGradient(520,130,4,520,130,r0*2.3);
+    grad.addColorStop(0,`rgba(255,230,150,${0.25+glow*0.75})`); grad.addColorStop(1,"rgba(255,230,150,0)");
+    g.fillStyle=grad; g.beginPath(); g.arc(520,130,r0*2.3,0,7); g.fill();
+    g.fillStyle=`rgb(${140+glow*115},${120+glow*110},${90+glow*60})`;
+    g.beginPath(); g.arc(520,130,r0,0,7); g.fill();
+    g.fillStyle="#e8cf9f"; g.font="13px sans-serif"; g.textAlign="center";
+    g.fillText("Aylanish: "+rpm.toFixed(1),250,225);
+    g.fillText(glow>0.85?"To'liq quvvat!":"Chiroq",520,180);
+    panelRAF=requestAnimationFrame(step);
+  }
+  step();
+  doneBtn.onclick=()=>{ removeEventListener("keydown",keyKick);
+    say("GESlarda suv, shamolda esa parrak aylantiradi — printsip bir xil!");
+    closePanel(room,true); };
+  document.getElementById("gexit").onclick=()=>{ removeEventListener("keydown",keyKick); closePanel(room,false); };
+}
+
+/* ---------- 3. TRANSFORMATOR: o'ramlar nisbati ---------- */
+function pTrafo(room){
+  panelShell("🔁 Transformator",
+   `<p>Transformatorda ikkita g'altak bor. Kuchlanish <b>o'ramlar soniga</b> bog'liq:
+    <b>U₂ = U₁ × N₂ / N₁</b>. Kirish: <b>220 V</b>.</p>
+    <label>Birlamchi o'ramlar N₁: <span id="n1v" class="bigval">100</span></label>
+    <input type="range" class="slider" id="n1" min="20" max="200" value="100">
+    <label>Ikkilamchi o'ramlar N₂: <span id="n2v" class="bigval">100</span></label>
+    <input type="range" class="slider" id="n2" min="20" max="200" value="100">
+    <p>Chiqish kuchlanishi: <span id="uout" class="bigval">220 V</span></p>
+    <p class="hint">Vazifa: lampochkaga <b>110 V</b> (±10 V) bering — aks holda u yonmaydi yoki kuyib ketadi!</p>
+    <canvas class="minicv" id="tcv" width="640" height="120"></canvas>
+    <div class="rowbtns">
+      <button class="btn ok" id="tdone" disabled>Tajribani yakunlash</button>
+      <button class="btn ghost" id="texit">Chiqish</button>
+    </div>`);
+  const n1=document.getElementById("n1"), n2=document.getElementById("n2");
+  const c=document.getElementById("tcv"), g=c.getContext("2d");
+  const doneBtn=document.getElementById("tdone");
+  function render(){
+    const N1=+n1.value, N2=+n2.value, U=220*N2/N1;
+    document.getElementById("n1v").textContent=N1;
+    document.getElementById("n2v").textContent=N2;
+    document.getElementById("uout").textContent=U.toFixed(0)+" V";
+    const ok = Math.abs(U-110)<=10, burn = U>170;
+    doneBtn.disabled=!ok;
+    g.clearRect(0,0,640,120); g.fillStyle="#241408"; g.fillRect(0,0,640,120);
+    // temir o'zak
+    g.fillStyle="#777"; g.fillRect(200,15,240,90);
+    g.fillStyle="#241408"; g.fillRect(240,35,160,50);
+    // g'altaklar (o'ram soni ~ chiziqlar soni)
+    g.strokeStyle="#e0913c"; g.lineWidth=4;
+    const l1=Math.round(N1/20), l2=Math.round(N2/20);
+    for(let i=0;i<l1;i++){ g.beginPath(); g.moveTo(196,20+i*(80/l1)); g.lineTo(244,20+i*(80/l1)); g.stroke(); }
+    g.strokeStyle="#4a9c8f";
+    for(let i=0;i<l2;i++){ g.beginPath(); g.moveTo(396,20+i*(80/l2)); g.lineTo(444,20+i*(80/l2)); g.stroke(); }
+    g.fillStyle="#e8cf9f"; g.font="12px sans-serif"; g.textAlign="center";
+    g.fillText("220 V",160,64); g.fillText("N₁",220,112); g.fillText("N₂",420,112);
+    // lampochka
+    const glow= burn?1: ok?0.95: Math.max(0,1-Math.abs(U-110)/110);
+    const col= burn? "255,90,60" : "255,230,150";
+    const grad=g.createRadialGradient(560,60,4,560,60,42);
+    grad.addColorStop(0,`rgba(${col},${0.2+glow*0.8})`); grad.addColorStop(1,`rgba(${col},0)`);
+    g.fillStyle=grad; g.beginPath(); g.arc(560,60,42,0,7); g.fill();
+    g.fillStyle= burn? "#c0392b" : `rgb(${140+glow*115},${120+glow*110},${90+glow*60})`;
+    g.beginPath(); g.arc(560,60,16+glow*6,0,7); g.fill();
+    g.fillText(burn?"Kuyib ketdi! 😱": ok?"Ajoyib — 110 V!":"...",560,112);
+  }
+  n1.oninput=render; n2.oninput=render; render();
+  doneBtn.onclick=()=>{ say("Yuqori kuchlanish uzoqqa uzatiladi, uy oldida esa transformator pasaytiradi!");
+                        closePanel(room,true); };
+  document.getElementById("texit").onclick=()=>closePanel(room,false);
+}
+
+/* ---------- 4. OSHXONA: induksion plita + viktorina ---------- */
+function pOshxona(room){
+  panelShell("🍳 Induksion plita",
+   `<p>Plita ostidagi g'altak <b>o'zgaruvchan magnit maydon</b> hosil qiladi.
+    U metall idishda <b>uyurma (Fuko) toklarini</b> uyg'otadi — idish o'zi qiziydi!</p>
+    <p>Qaysi idishni qo'yamiz?</p>
+    <div class="rowbtns">
+      <button class="btn" id="potM">🥘 Metall qozon</button>
+      <button class="btn" id="potG">🫙 Shisha idish</button>
+    </div>
+    <canvas class="minicv" id="ocv" width="640" height="200" style="margin-top:10px"></canvas>
+    <div id="quizBox"></div>
+    <div class="rowbtns">
+      <button class="btn ghost" id="oexit">Chiqish</button>
+    </div>`);
+  const c=document.getElementById("ocv"), g=c.getContext("2d");
+  let pot=null, heat=0, t=0;
+  function step(){
+    t+=0.05;
+    if(pot==="M") heat=Math.min(1,heat+0.012); else heat*=0.97;
+    g.clearRect(0,0,640,200); g.fillStyle="#241408"; g.fillRect(0,0,640,200);
+    // plita
+    g.fillStyle="#111"; g.fillRect(170,150,300,26);
+    g.strokeStyle="#e0913c"; g.lineWidth=3;
+    for(let i=0;i<4;i++){ g.beginPath(); g.arc(320,163,10+i*12,0,7); g.stroke(); }
+    if(pot){
+      const isM=pot==="M";
+      g.fillStyle= isM? `rgb(${120+heat*135},${110-heat*40},${100-heat*60})` : "rgba(180,220,235,.55)";
+      g.fillRect(250,86,140,64);
+      g.fillStyle= isM? "#333":"rgba(150,190,210,.7)"; g.fillRect(244,80,152,10);
+      if(isM && heat>0.35){ // par
+        g.strokeStyle="rgba(255,255,255,.55)"; g.lineWidth=4;
+        for(let i=0;i<3;i++){ const px=280+i*40, ph=20+Math.sin(t*2+i)*6;
+          g.beginPath(); g.moveTo(px,74); g.quadraticCurveTo(px+8,74-ph,px,52-ph); g.stroke(); }
+      }
+      g.fillStyle="#e8cf9f"; g.font="14px sans-serif"; g.textAlign="center";
+      g.fillText(isM? (heat>0.35?"Qaynayapti! Fuko toklari ishlayapti 🔥":"Qiziyapti...")
+                    : "Shisha qizimayapti 🤔", 320, 36);
+    } else { g.fillStyle="#e8cf9f"; g.font="14px sans-serif"; g.textAlign="center";
+             g.fillText("Idish tanlang", 320, 36); }
+    panelRAF=requestAnimationFrame(step);
+  }
+  step();
+  const quiz=document.getElementById("quizBox");
+  function askQuiz(){
+    quiz.innerHTML = `<p style="margin-top:10px"><b>Savol:</b> Nega shisha idish qizimadi?</p>
+     <div class="quiz">
+       <button class="btn ghost" data-a="0">Shisha juda qalin edi</button>
+       <button class="btn ghost" data-a="1">Uyurma toklar faqat metallda hosil bo'ladi</button>
+     </div><p id="qres"></p>`;
+    quiz.querySelectorAll("button").forEach(b=>b.onclick=()=>{
+      const res=document.getElementById("qres");
+      if(b.dataset.a==="1"){ res.innerHTML='<span class="good">To\'g\'ri! Shisha tok o\'tkazmaydi, shuning uchun unda uyurma toklar yo\'q.</span>';
+        setTimeout(()=>closePanel(room,true), 1600);
+      } else res.innerHTML='<span class="bad">Yo\'q, gap qalinlikda emas... yana o\'ylab ko\'r!</span>';
+    });
+  }
+  document.getElementById("potM").onclick=()=>{ pot="M"; };
+  document.getElementById("potG").onclick=()=>{ pot="G"; setTimeout(askQuiz,1800); };
+  document.getElementById("oexit").onclick=()=>closePanel(room,false);
+}
+
+/* ---------------- Kirish / qayta boshlash ---------------- */
+document.getElementById("startBtn").onclick=()=>{
+  document.getElementById("intro").style.display="none";
+  const v=document.getElementById("introVid"); v.pause();
+  S.mode="play";
+  say("Xush kelibsan! ◀ ▶ bilan yur, zinada ⬆ ⬇ bos, tajriba oldida E ni bos!");
+};
+document.getElementById("againBtn").onclick=()=>location.reload();
+</script>
+</body>
+</html>
